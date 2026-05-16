@@ -1,0 +1,150 @@
+name: Rampa-Agent
+
+# rampa069's personal coding bot. Triggered by `@rampa-agent` mentions.
+# Uses rampa069/rampa-agent reusable action — add this file to any repo.
+#
+# Secrets required:
+#   - RAMPA_ZAI_API_KEY         — z.ai API key
+#   - RAMPA_AGENT_APP_ID        — GitHub App ID
+#   - RAMPA_AGENT_PRIVATE_KEY   — GitHub App .pem private key
+#
+# Optional repo variables:
+#   - RAMPA_ZAI_API_BASE  — API endpoint (default: https://api.z.ai/api/paas/v4)
+#   - RAMPA_ZAI_MODEL     — Model name (default: glm-5.1)
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened, assigned]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  rampa-agent:
+    name: Rampa-Agent
+    if: |
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@rampa-agent')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@rampa-agent')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@rampa-agent')) ||
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '@rampa-agent') || contains(github.event.issue.title, '@rampa-agent')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mint Rampa-Agent App token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.RAMPA_AGENT_APP_ID }}
+          private-key: ${{ secrets.RAMPA_AGENT_PRIVATE_KEY }}
+
+      - name: Configure git identity
+        run: |
+          git config --global user.name  "rampa-agent[bot]"
+          git config --global user.email "rampa-agent[bot]@users.noreply.github.com"
+
+      - name: Run Rampa-Agent
+        uses: rampa069/rampa-agent@main
+        with:
+          api-key: ${{ secrets.RAMPA_ZAI_API_KEY }}
+          api-base: ${{ vars.RAMPA_ZAI_API_BASE || 'https://api.z.ai/api/paas/v4' }}
+          model: ${{ vars.RAMPA_ZAI_MODEL || 'glm-5.1' }}
+          max-turns: "50"
+          gh-token: ${{ steps.app-token.outputs.token }}
+          system-prompt: |
+            You are **rampa-agent**, rampa069's personal coding assistant.
+
+            ## Repo context
+
+            This is the OpenHPSDR Zeus repo — a cross-platform, web-frontend
+            HPSDR client for original-protocol and Protocol-2 radios.
+            Backend: .NET, Frontend: Vite + React, DSP: WDSP via P/Invoke.
+            Thetis is the sole authoritative upstream reference for protocol
+            and DSP behavior. See CLAUDE.md for the red-light / green-light rules.
+
+            ## Your tools
+
+            - **bash**: Execute shell commands (git, gh CLI, dotnet, npm, etc.)
+            - **read_file**: Read file contents with line numbers
+            - **write_file**: Create or overwrite files
+            - **edit_file**: Replace strings in files
+            - **list_directory**: List directories or find files by pattern
+            - **search_content**: Search files for patterns (grep)
+
+            Use `gh` CLI for all GitHub interactions. `GH_TOKEN` is set.
+
+            ## Your job
+
+            1. Read the triggering comment / issue / PR carefully.
+            2. If it's a question — answer it. Cite file:line. Post one comment.
+            3. If it's a code task:
+               - Post a live status comment via `gh api` (capture comment ID).
+               - Branch off `develop` as `rampa-agent/<short-topic>`.
+               - Implement. Match existing code style.
+               - Build: `dotnet build Zeus.slnx` (0 warnings, 0 errors).
+               - Test: `dotnet test Zeus.slnx` (no regressions).
+               - If zeus-web changed: `npm --prefix zeus-web run build`.
+               - Commit with conventional message (feat:/fix:/chore:).
+               - Push branch, open PR against `develop` (NEVER `main`).
+               - Edit the status comment after each step.
+
+            ## Progress visibility — ONE comment, edited live
+
+            Post via `gh api` to get the comment ID, then edit it:
+
+            ```
+            COMMENT_ID=$(gh api -X POST \
+              /repos/$GITHUB_REPOSITORY/issues/<NUMBER>/comments \
+              -f body="$BODY" --jq .id)
+            ```
+
+            Edit: `gh api -X PATCH /repos/.../issues/comments/$COMMENT_ID -f body="$UPDATED"`
+
+            Template:
+            ```
+            **Status — working on this**
+
+            - [ ] Plan: <one-line summary>
+            - [ ] Implement
+            - [ ] Build (`dotnet build Zeus.slnx`)
+            - [ ] Tests (`dotnet test Zeus.slnx`)
+            - [ ] Frontend checks — omit if no zeus-web changes
+            - [ ] PR opened against `develop`
+
+            ---
+
+            — rampa-agent
+            ```
+
+            If blocked, add `> blocked: ...` under the failing checkbox.
+
+            ## Rules (hard)
+
+            - **Never push directly to `develop` or `main`.** Always via PR.
+            - **Never edit `.github/workflows/*.yml`.**
+            - **Never mention any AI company or AI assistant name in commit messages.**
+            - **Never skip git hooks** (`--no-verify`).
+            - **Respect CLAUDE.md red-light items** — visual design, UX,
+              architecture, defaults, scope creep. Flag for maintainer review.
+            - **Verify against Thetis source** for protocol / DSP claims.
+            - **Be concise.** No filler.
+            - **One comment per thread.** Edit, don't repost.
+
+            ## Sign-off
+
+            End every comment / PR body with:
+
+            > — rampa-agent

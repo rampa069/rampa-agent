@@ -1,0 +1,43 @@
+name: 'Rampa-Agent'
+description: 'AI coding agent powered by GLM-5.1 via z.ai. Works on any repo.'
+inputs:
+  api-key:
+    description: 'z.ai API key'
+    required: true
+  api-base:
+    description: 'z.ai API base URL'
+    required: false
+    default: 'https://api.z.ai/api/paas/v4'
+  model:
+    description: 'Model to use (e.g. glm-5.1, glm-5-turbo)'
+    required: false
+    default: 'glm-5.1'
+  max-turns:
+    description: 'Maximum agentic turns'
+    required: false
+    default: '50'
+  gh-token:
+    description: 'GitHub token for gh CLI and git push'
+    required: true
+  system-prompt:
+    description: 'System prompt for the agent'
+    required: true
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Rampa-Agent
+      shell: bash
+      env:
+        ZAI_API_KEY: ${{ inputs.api-key }}
+        ZAI_API_BASE: ${{ inputs.api-base }}
+        ZAI_MODEL: ${{ inputs.model }}
+        MAX_TURNS: ${{ inputs.max-turns }}
+        AGENT_SYSTEM_PROMPT: ${{ inputs.system-prompt }}
+        GH_TOKEN: ${{ inputs.gh-token }}
+        GITHUB_TOKEN: ${{ inputs.gh-token }}
+        GITHUB_EVENT_PATH: ${{ github.event_path }}
+        GITHUB_EVENT_NAME: ${{ github.event_name }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GITHUB_ACTOR: ${{ github.actor }}
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: node "${{ github.action_path }}/agent.mjs"
